@@ -1,44 +1,56 @@
-# 粉笔教师网页端 - 隐藏解析视频脚本 🙈
-![](https://img.shields.io/badge/License-MIT-yellow.svg)
+# 粉笔网页端 - 隐藏解析视频脚本 🙈
 
-这是一个为 [粉笔教师网页端](https://www.fenbi.com/) 设计的油猴（Tampermonkey）用户脚本。它的核心功能是**自动查找并彻底移除题目解析中的视频模块**，帮助用户专注于文字和图片解析，避免视频带来的干扰，提升学习和复习效率。
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-本脚本经过重构，以适应粉笔网最新的前端架构，确保了极高的稳定性和精确性。
+这是一个为 [粉笔网页端](https://www.fenbi.com/)（包括 `www.fenbi.com` 与 `spa.fenbi.com`）设计的油猴用户脚本，适用于粉笔网页端各考试科目的题目解析页面，并不局限于教师端。
+
+它的核心功能是**零闪烁自动隐藏题目解析中的视频模块**，并拦截隐藏状态下的音视频播放，帮助你专注于文字和图片解析，避免视频干扰，提升刷题与复习效率。
 
 ## ✨ 功能特点
-+ **自动移除**：无需任何手动操作，进入题目解析页面后自动将视频区域从页面上**彻底移除**，而非仅仅隐藏，有效避免了对“笔记”等其他功能的意外影响。
-+ **精准定位**：通过`section[id^="section-video-"]`属性选择器，精确锁定包裹着视频及其标题的整个版块。这种方法不受网站代码微小变动的影响，定位极其精准，不会“误伤”文字解析、考点分析等任何其他元素。
-+ **持续监测**：脚本采用`setInterval`轮询机制，能够持续扫描页面。无论是一开始就加载的题目，还是向下滑动时动态加载的新题目，视频模块一旦出现就会被立刻移除。
-+ **支持多视频**：能够一次性移除页面上出现的所有视频解析模块，而非仅仅处理第一个。
-+ **轻量高效**：代码简洁，对浏览器性能影响微乎其微。
+
++ **零闪烁自动隐藏**：在 `document-start` 阶段注入 CSS 规则，视频版块渲染前即完成隐藏，不破坏 SPA 前端框架托管的 DOM 结构，避免切题或切换路由时产生异常，也不会误伤文字解析、考点分析、笔记等其他模块。
++ **适配动态加载与多视频**：覆盖页面初始加载、翻页及向下滚动动态加载的多道题目；同时通过事件捕获与 `MutationObserver`，自动暂停隐藏视频版块内的音视频播放。
++ **一键临时显示/隐藏**：通过油猴扩展菜单即可随时切换显示或隐藏解析视频，并自动记住开关状态。遇到难题想看视频时，无需禁用脚本或刷新页面。
++ **轻量无依赖**：纯原生 JavaScript 编写，零构建依赖，无需高频定时器轮询，对页面性能几乎零影响。
 
 ## 🖥️ 安装与使用
+
 ### 1. 安装用户脚本管理器
-您首先需要在浏览器中安装一个用户脚本管理器扩展。推荐使用 **Tampermonkey**。
+
+首先需要在浏览器中安装一个用户脚本管理器扩展，推荐使用 **Tampermonkey**（也兼容 Violentmonkey / ScriptCat）：
 
 + [Chrome 安装地址](https://chrome.google.com/webstore/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo)
 + [Edge 安装地址](https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd)
 + [Firefox 安装地址](https://addons.mozilla.org/firefox/addon/tampermonkey/)
 
 ### 2. 安装本脚本
-点击下方的链接进行安装：
 
-[➡️ 点击此处，一键安装脚本 ](https://github.com/TianchunGu/Fenbi-Hide-Video/raw/main/fenbi-hide-video.user.js)
+点击以下任一链接即可一键安装（脚本已配置 `@updateURL` / `@downloadURL`，支持后续自动检测更新）：
 
-Tampermonkey 会弹出一个确认页面，点击“安装”即可。
++ [GitHub Raw 直链安装](https://raw.githubusercontent.com/TianchunGu/Fenbi-Hide-Video/main/fenbi-hide-video.user.js)
++ [jsDelivr 加速镜像安装](https://cdn.jsdelivr.net/gh/TianchunGu/Fenbi-Hide-Video@main/fenbi-hide-video.user.js)（国内网络更友好）
 
-### 3. 如何使用
-安装完成后，脚本会自动启用。您只需正常访问粉笔教师网页端进行刷题，在查看解析时，视频模块就会被自动移除。无需任何额外操作。
+在脚本管理器弹出的确认页面中点击“安装”即可。
+
+### 3. 日常使用与临时显示
+
++ **默认状态**：安装启用后访问粉笔网页端查看题目解析时，解析视频模块会被自动隐藏，无需额外操作。
++ **临时查看视频**：点击浏览器工具栏中的脚本管理器图标，在菜单中点击 **“🙈 解析视频：已隐藏（点击临时显示）”** 即可立即恢复显示；再次点击 **“👁️ 解析视频：已显示（点击重新隐藏）”** 即可重新隐藏并记住你的选择。
 
 ## 🖼️ 效果截图
-**移除前:**  
-![移除前](https://github.com/TianchunGu/Fenbi-Hide-Video/blob/main/img/BeforHide.png)
 
-**移除后:**  
-![移除后](https://github.com/TianchunGu/Fenbi-Hide-Video/blob/main/img/AfterHide.png)
+**隐藏前：**
+
+![隐藏前](./img/BeforeHide.png)
+
+**隐藏后：**
+
+![隐藏后](./img/AfterHide.png)
 
 ## ❓ 问题反馈
-如果您在使用过程中遇到任何问题，或有功能改进的建议，欢迎在本仓库的 [**Issues**](https://github.com/TianchunGu/Fenbi-Hide-Video/issues) 页面提出。
+
+如果在使用过程中遇到任何问题，或有功能改进建议，欢迎在本仓库的 [**Issues**](https://github.com/TianchunGu/Fenbi-Hide-Video/issues) 页面提出。
 
 ## 📄 开源许可
+
 本脚本基于 [MIT License](LICENSE) 开源。
