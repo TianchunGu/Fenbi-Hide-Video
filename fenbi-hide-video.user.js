@@ -2,9 +2,9 @@
 // @name         粉笔网页端 - 隐藏解析视频脚本
 // @name:en      Fenbi Web - Hide Analysis Video
 // @namespace    https://github.com/TianchunGu/Fenbi-Hide-Video
-// @version      5.0.0
-// @description  自动隐藏粉笔网页端题目解析中的视频模块，零闪烁、不破坏页面结构，支持在油猴菜单中一键切换显示/隐藏。
-// @description:en Automatically hide analysis video sections on Fenbi web pages without flicker or breaking SPA DOM, with a menu toggle to temporarily show/hide them.
+// @version      5.1.0
+// @description  自动隐藏粉笔网页端题目解析中的「解析视频」与「题目讨论」模块，零闪烁、不破坏页面结构，支持在油猴菜单中分别按需开关。
+// @description:en Automatically hide "Analysis Video" and "Question Discussion" sections on Fenbi web pages without flicker or breaking SPA DOM, with independent menu toggles.
 // @author       TianchunGu
 // @match        https://www.fenbi.com/*
 // @match        https://spa.fenbi.com/*
@@ -24,46 +24,68 @@
 (function () {
   'use strict';
 
-  const VIDEO_SELECTOR = 'section[id^="section-video-"]';
+  const MODULES = [
+    {
+      key: 'video',
+      label: '解析视频',
+      selector: 'section[id^="section-video-"]',
+      enabledClass: 'fenbi-hide-video-enabled',
+      storageKey: 'fenbi_hide_video_enabled',
+      defaultEnabled: true,
+      pauseMedia: true,
+    },
+    {
+      key: 'discussion',
+      label: '题目讨论',
+      selector: 'section[id^="section-discussion-"]',
+      enabledClass: 'fenbi-hide-discussion-enabled',
+      storageKey: 'fenbi_hide_discussion_enabled',
+      defaultEnabled: true,
+      pauseMedia: false,
+    },
+  ];
+
   const MEDIA_SELECTOR = 'video, audio';
   const STYLE_ID = 'fenbi-hide-video-style';
-  const ENABLED_CLASS = 'fenbi-hide-video-enabled';
-  const STORAGE_KEY = 'fenbi_hide_video_enabled';
 
-  let hideEnabled = readEnabled();
-  let menuCommandId = null;
-  let menuRegisteredOnce = false;
+  const state = {};
+  for (const mod of MODULES) {
+    state[mod.key] = readEnabled(mod.storageKey, mod.defaultEnabled);
+  }
+
+  let menuCommandIds = [];
+  let menusRegisteredOnce = false;
   let observerStarted = false;
 
-  function readEnabled() {
+  function readEnabled(storageKey, defaultEnabled) {
     if (typeof GM_getValue === 'function') {
       try {
-        return Boolean(GM_getValue(STORAGE_KEY, true));
+        return Boolean(GM_getValue(storageKey, defaultEnabled));
       } catch (_) {
         // Fallback to localStorage below if GM storage fails.
       }
     }
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === null) return true;
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved === null) return defaultEnabled;
       return saved !== 'false';
     } catch (_) {
-      return true;
+      return defaultEnabled;
     }
   }
 
-  function writeEnabled(val) {
+  function writeEnabled(storageKey, val) {
     const enabled = Boolean(val);
     if (typeof GM_setValue === 'function') {
       try {
-        GM_setValue(STORAGE_KEY, enabled);
+        GM_setValue(storageKey, enabled);
         return;
       } catch (_) {
         // Fallback to localStorage below if GM storage fails.
       }
     }
     try {
-      window.localStorage.setItem(STORAGE_KEY, String(enabled));
+      window.localStorage.setItem(storageKey, String(enabled));
     } catch (_) {
       // Ignore storage errors in restricted contexts.
     }
@@ -78,7 +100,9 @@
 
     const style = document.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = `html.${ENABLED_CLASS} ${VIDEO_SELECTOR} { display: none !important; }`;
+    style.textContent = MODULES.map(
+      (mod) => `html.${mod.enabledClass} ${mod.selector} { display: none !important; }`
+    ).join('\n');
     target.appendChild(style);
     return style;
   }
@@ -99,61 +123,79 @@
     section.querySelectorAll(MEDIA_SELECTOR).forEach((media) => pauseElement(media, false));
   }
 
-  function pauseHiddenMedia(root) {
+  function pauseHiddenMedia(root, selector) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
-    root.querySelectorAll(VIDEO_SELECTOR).forEach(pauseMediaInSection);
+    root.querySelectorAll(selector).forEach(pauseMediaInSection);
+  }
+
+  function getActiveMediaModules() {
+    return MODULES.filter((mod) => mod.pauseMedia && state[mod.key]);
   }
 
   function applyState() {
     ensureStyle();
     if (!document.documentElement) return;
 
-    document.documentElement.classList.toggle(ENABLED_CLASS, hideEnabled);
-    if (hideEnabled) {
-      pauseHiddenMedia(document);
+    for (const mod of MODULES) {
+      const enabled = Boolean(state[mod.key]);
+      document.documentElement.classList.toggle(mod.enabledClass, enabled);
+      if (mod.pauseMedia && enabled) {
+        pauseHiddenMedia(document, mod.selector);
+      }
     }
   }
 
-  function toggleEnabled() {
-    hideEnabled = !hideEnabled;
-    writeEnabled(hideEnabled);
+  function toggleModule(mod) {
+    state[mod.key] = !state[mod.key];
+    writeEnabled(mod.storageKey, state[mod.key]);
     applyState();
-    registerMenu();
+    registerMenus();
   }
 
-  function registerMenu() {
+  function registerMenus() {
     if (typeof GM_registerMenuCommand !== 'function') return;
 
     if (typeof GM_unregisterMenuCommand === 'function') {
-      if (menuCommandId !== null) {
+      for (const id of menuCommandIds) {
         try {
-          GM_unregisterMenuCommand(menuCommandId);
+          GM_unregisterMenuCommand(id);
         } catch (_) {
           // Ignore if command was already removed by the userscript manager.
         }
       }
-      const label = hideEnabled
-        ? '🙈 解析视频：已隐藏（点击临时显示）'
-        : '👁️ 解析视频：已显示（点击重新隐藏）';
-      menuCommandId = GM_registerMenuCommand(label, toggleEnabled);
+      menuCommandIds = [];
+
+      for (const mod of MODULES) {
+        const label = state[mod.key]
+          ? `🙈 ${mod.label}：已隐藏（点击显示）`
+          : `👁️ ${mod.label}：已显示（点击隐藏）`;
+        const id = GM_registerMenuCommand(label, () => toggleModule(mod));
+        menuCommandIds.push(id);
+      }
       return;
     }
 
-    if (!menuRegisteredOnce) {
-      menuCommandId = GM_registerMenuCommand('🙈 切换解析视频显示/隐藏', toggleEnabled);
-      menuRegisteredOnce = true;
+    if (!menusRegisteredOnce) {
+      for (const mod of MODULES) {
+        const id = GM_registerMenuCommand(`🙈 切换${mod.label}显示/隐藏`, () => toggleModule(mod));
+        menuCommandIds.push(id);
+      }
+      menusRegisteredOnce = true;
     }
   }
 
   function handlePlayCapture(event) {
-    if (!hideEnabled) return;
+    const activeMediaModules = getActiveMediaModules();
+    if (activeMediaModules.length === 0) return;
+
     const target = event.target;
-    if (
-      target instanceof Element &&
-      target.matches(MEDIA_SELECTOR) &&
-      target.closest(VIDEO_SELECTOR)
-    ) {
-      pauseElement(target, true);
+    if (!(target instanceof Element) || !target.matches(MEDIA_SELECTOR)) return;
+
+    for (const mod of activeMediaModules) {
+      if (target.closest(mod.selector)) {
+        pauseElement(target, true);
+        return;
+      }
     }
   }
 
@@ -164,21 +206,25 @@
 
     observerStarted = true;
     const observer = new MutationObserver((mutations) => {
-      if (!hideEnabled) return;
+      const activeMediaModules = getActiveMediaModules();
+      if (activeMediaModules.length === 0) return;
+
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (node.nodeType !== 1) continue;
-          if (node.matches && node.matches(VIDEO_SELECTOR)) {
-            pauseMediaInSection(node);
-          } else if (node.closest && node.closest(VIDEO_SELECTOR)) {
-            if (node.matches && node.matches(MEDIA_SELECTOR)) {
-              pauseElement(node, false);
+          for (const mod of activeMediaModules) {
+            if (node.matches && node.matches(mod.selector)) {
+              pauseMediaInSection(node);
+            } else if (node.closest && node.closest(mod.selector)) {
+              if (node.matches && node.matches(MEDIA_SELECTOR)) {
+                pauseElement(node, false);
+              }
+              if (typeof node.querySelectorAll === 'function') {
+                node.querySelectorAll(MEDIA_SELECTOR).forEach((media) => pauseElement(media, false));
+              }
+            } else if (typeof node.querySelectorAll === 'function') {
+              pauseHiddenMedia(node, mod.selector);
             }
-            if (typeof node.querySelectorAll === 'function') {
-              node.querySelectorAll(MEDIA_SELECTOR).forEach((media) => pauseElement(media, false));
-            }
-          } else if (typeof node.querySelectorAll === 'function') {
-            pauseHiddenMedia(node);
           }
         }
       }
@@ -192,7 +238,7 @@
 
   // Inject CSS and apply state as early as possible to avoid visual flicker.
   applyState();
-  registerMenu();
+  registerMenus();
   document.addEventListener('play', handlePlayCapture, true);
 
   if (document.body) {
